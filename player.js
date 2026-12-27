@@ -66,6 +66,7 @@
       '#rp-flash{position:absolute;top:calc(50% - 34px);transform:translate(-50%,-50%);min-width:72px;height:72px;box-sizing:border-box;border-radius:36px;background:rgba(0,0,0,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;animation:rp-pop .55s ease-out forwards}.rp-wide #rp-flash{top:50%}#rp-flash svg{width:34px;height:34px;fill:#fff;display:block}#rp-flash span{font-size:13px}' +
       '@keyframes rp-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}60%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.25)}}' +
       '#rp-name{position:absolute;left:0;right:0;bottom:68px;padding:6px 16px;box-sizing:border-box;line-height:1.35;font-size:15px;pointer-events:none;text-shadow:0 0 4px #000,0 1px 2px #000;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#rp-name:empty{display:none}.rp-wide #rp-name{padding:6px 40px;-webkit-line-clamp:1}.rp-wide .rp-away #rp-name{display:none}' +
+      'html.rp #movie_player,#rp-ui{transition:opacity .18s ease-out}html.rp-turn #movie_player,html.rp-turn #rp-ui{opacity:0!important;transition:none!important}' +
       '#rp-fast{position:absolute;top:60px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:20px;background:rgba(0,0,0,.6);pointer-events:none}' +
       '.rp-wide #rp-cc{right:84px}.rp-wide .rp-away #rp-set,.rp-wide .rp-away #rp-cc,.rp-wide .rp-away #rp-fit{display:none}#rp-menu.rp-left{left:32px;right:auto;top:56px;bottom:auto}' +
       'html.rp-nocc #movie_player>.ytp-caption-window-container{display:none!important}' +
@@ -95,7 +96,7 @@
   }
   window.rp = {
     quality: function (q) { want = q; applied = false; },
-    wide: function (on) { wide = on; document.documentElement.classList.toggle('rp-wide', on); draw(ui && ui.full, on ? SMALL : WIDE); if (ui) closeMenu(); wake(); },
+    wide: function (on) { wide = on; document.documentElement.classList.toggle('rp-wide', on); draw(ui && ui.full, on ? SMALL : WIDE); if (ui) closeMenu(); wake(); if (turns(on)) turnAround(); place(player(), video()); },
     upgrade: function () { canUpgrade = true; if (ui) ui.up.style.display = ''; },
     idle: function () { if (ui) ui.next.style.opacity = 1; },
     toggle: function () { toggle(); },
@@ -114,7 +115,7 @@
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], speed = 1;
   try { var kept = +localStorage.getItem('rp-speed'); if (SPEEDS.indexOf(kept) >= 0) speed = kept; } catch (e) {}
   // 두 번 눌러 건너뛰는 간격(초)
-  var BUILD = '12월 28일 2시 5분';
+  var BUILD = '12월 28일 2시 30분';
   var STEPS = [5, 10, 15, 30, 60], step = 10;
   try { var s0 = +localStorage.getItem('rp-step'); if (STEPS.indexOf(s0) >= 0) step = s0; } catch (e) {}
   var hold = false, named = true;
@@ -448,7 +449,7 @@
     ui.up.textContent = '업데이트'; ui.up.style.display = canUpgrade ? '' : 'none';
     ui.s = add(row, 'div', '', '재생 속도', speedMenu);
     ui.q = add(row, 'div', 'rp-q', '화질', menu);
-    ui.full = add(row, 'div', '', '전체 화면', function () { app.wide(!wide); });
+    ui.full = add(row, 'div', '', '전체 화면', function () { goWide(!wide); });
     ui.next = add(row, 'div', '', '다른 영상', function () { if (skip()) return; ui.next.style.opacity = .35; app.next(); });
     draw(ui.next, NEXT);
     ui.fit = add(box, 'div', 'rp-fit', '화면 맞춤', fitMenu);
@@ -511,6 +512,27 @@
     set('width', z.w + 'px'); set('height', z.h + 'px');
     set('left', (z.W - z.w) / 2 + panX + 'px'); set('top', (z.H - z.h) / 2 + panY + 'px');
   }
+  // 화면이 돌아가는 동안에는 크기가 여러 번 바뀐다. 그동안 가려 두고, 자리가 잡히면 부드럽게 보여 준다.
+  var turning = 0;
+  function turns(on) {
+    var v = video(), lying = innerWidth > innerHeight;
+    return !!v && !!v.videoWidth && (on ? !lying && v.videoWidth >= v.videoHeight : lying);
+  }
+  function settle(ms) {
+    clearTimeout(turning);
+    turning = setTimeout(function () { turning = 0; place(player(), video()); document.documentElement.classList.remove('rp-turn'); }, ms);
+  }
+  function turnAround() { document.documentElement.classList.add('rp-turn'); settle(900); }
+  function goWide(on) {
+    if (!turns(on)) { app.wide(on); return; }
+    turnAround();
+    // 가려진 화면이 실제로 그려진 다음에 돌린다.
+    requestAnimationFrame(function () { requestAnimationFrame(function () { app.wide(on); }); });
+  }
+  if (app) window.addEventListener('resize', function () {
+    place(player(), video());
+    if (turning) settle(innerWidth > innerHeight === wide ? 130 : 700);
+  });
   function fitMenu() {
     if (ui.menu) return closeMenu();
     ui.menu = add(ui.box, 'div', 'rp-menu');
@@ -558,8 +580,8 @@
       release();
       var dx = e.clientX - from.x, dy = e.clientY - from.y, ok = !from.edge && Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.5;
       from = null;
-      if (ok && !wide && dy < 0) app.wide(true);
-      if (ok && wide && dy > 0 && !spareY) app.wide(false);
+      if (ok && !wide && dy < 0) goWide(true);
+      if (ok && wide && dy > 0 && !spareY) goWide(false);
     });
     box.addEventListener('pointercancel', function () { from = null; release(); });
   }

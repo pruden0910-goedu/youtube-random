@@ -57,6 +57,11 @@ public class MainActivity extends Activity {
         try (InputStream in = getAssets().open("player.js")) { script = read(in); }
         catch (IOException e) { throw new IllegalStateException(e); }
 
+        // 화면을 돌릴 때 안드로이드가 넣는 늘어나는 효과를 뺀다.
+        WindowManager.LayoutParams turn = getWindow().getAttributes();
+        turn.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
+        getWindow().setAttributes(turn);
+
         web = new Player(this);
         web.setBackgroundColor(Color.BLACK);
         web.getSettings().setJavaScriptEnabled(true);
@@ -175,8 +180,9 @@ public class MainActivity extends Activity {
 
     private void small() {
         locked = true;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        // 영상이 가려진 다음에 돌려야 커졌다 작아지는 모습이 안 보인다.
         layout(false);
+        root.postDelayed(() -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT), 60);
     }
 
     /** 버튼을 쓴 적이 없으면 휴대폰을 눕히고 세우는 대로 따라간다. */
