@@ -181,11 +181,12 @@
   function closeList() { if (ui.list) { ui.list.remove(); ui.list = null; results = null; note = ''; } }
   function openList() {
     ui.list = add(ui.box, 'div', 'rp-list');
-    var line = add(ui.list, 'div'), input = add(line, 'input');
+    var line = add(ui.list, 'form'), input = add(line, 'input');
     line.className = 'rp-line';
     input.type = 'search'; input.placeholder = '노래 검색'; input.enterKeyHint = 'search';
     function go() { input.blur(); if (input.value.trim()) search(input.value.trim()); else { results = null; note = ''; list(); } }
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) go(); });
+    // 한글을 조합하는 중에 눌러도 검색되게 폼으로 받는다.
+    line.addEventListener('submit', function (e) { e.preventDefault(); e.stopPropagation(); go(); });
     add(line, 'div', '', '검색', go).textContent = '검색';
     add(line, 'div', '', '닫기', function () { if (results || note) { results = null; note = ''; input.value = ''; list(); } else closeList(); }).textContent = '닫기';
     ui.songs = add(ui.list, 'div', 'rp-songs');
@@ -217,30 +218,45 @@
       b.textContent = !results ? '빼기' : has(s.id) ? '넣음' : '추가';
     });
   }
-  // 유튜브 뮤직에서 '노래'로 거른 결과만 받는다.
-  function search(q) {
-    results = null; note = '찾는 중입니다'; list();
-    app.post('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', JSON.stringify({
-      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20261201.01.00', hl: 'ko', gl: 'KR' } },
-      query: q, params: 'EgWKAQIIAWoMEA4QChADEAQQCRAF'
-    }));
+  // 유튜브 뮤직에서 '노래'로 거른 결과를 받는다. 비어 있으면 거르는 방법을 바꿔 다시 찾는다.
+  var WAYS = [['EgWKAQIIAWoMEA4QChADEAQQCRAF', '1.20261201.01.00'], ['EgWKAQIIAWoKEAkQBRAKEAMQBA==', '1.20250601.01.00'], ['EgWKAQIQAWoMEA4QChADEAQQCRAF', '1.20261201.01.00'], ['', '1.20261201.01.00']];
+  var asking = '', way = 0, trace = '';
+  function search(q) { asking = q; way = 0; trace = ''; results = null; note = "'" + q + "' 찾는 중입니다"; list(); send(); }
+  function send() {
+    var body = { context: { client: { clientName: 'WEB_REMIX', clientVersion: WAYS[way][1], hl: 'ko', gl: 'KR' } }, query: asking };
+    if (WAYS[way][0]) body.params = WAYS[way][0];
+    app.post('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', JSON.stringify(body));
+  }
+  function each(o, f) { if (o && typeof o === 'object' && f(o) !== false) Object.keys(o).forEach(function (k) { each(o[k], f); }); }
+  // 줄 하나에서 영상 번호와 글자를 뽑는다. 유튜브가 줄 이름을 바꿔도 찾게 이름은 끝부분만 본다.
+  function songsIn(o) {
+    var out = [], ids = {};
+    each(o, function (x) {
+      var k = Object.keys(x).filter(function (n) { return /ItemRenderer$|ItemViewModel$/.test(n); })[0], m = k && x[k];
+      if (!m || typeof m !== 'object') return;
+      var id = m.playlistItemData && m.playlistItemData.videoId, words = [];
+      if (!id) each(m, function (y) { if (!id && /^[\w-]{11}$/.test(y.videoId)) id = y.videoId; });
+      if (!id) return;
+      each(m.flexColumns || m, function (y) {
+        if (Array.isArray(y.runs)) { words.push(y.runs.map(function (r) { return r.text; }).join('')); return false; }
+        if (typeof y.content === 'string') words.push(y.content);
+        if (y.menu || y.menuRenderer) return false;
+      });
+      if (words[0] && !ids[id]) { ids[id] = 1; out.push({ id: id, t: words[0], a: words[1] || '' }); }
+      return false;
+    });
+    return out;
   }
   function found(text) {
     if (!ui || !ui.list || !note) return;
-    var out = [], ids = {}, ok = false;
-    function words(c) {
-      var r = c && c.musicResponsiveListItemFlexColumnRenderer, t = r && r.text && r.text.runs;
-      return (t || []).map(function (x) { return x.text; }).join('');
+    var out = [], got = null;
+    try { got = parse(text); out = songsIn(got); } catch (e) {}
+    if (!out.length) {
+      trace += ' ' + (way + 1) + ':' + text.length + (got ? got.error ? '/' + got.error.code : '/' + Object.keys(got.contents || got).join('+') : '/x');
+      if (++way < WAYS.length) { send(); return; }
     }
-    function walk(o) {
-      if (!o || typeof o !== 'object') return;
-      var m = o.musicResponsiveListItemRenderer, id = m && m.playlistItemData && m.playlistItemData.videoId;
-      if (id && !ids[id]) { ids[id] = 1; out.push({ id: id, t: words(m.flexColumns[0]), a: words(m.flexColumns[1]) }); }
-      if (!m) Object.keys(o).forEach(function (k) { walk(o[k]); });
-    }
-    try { walk(parse(text)); ok = true; } catch (e) {}
     results = out.length ? out : null;
-    note = out.length ? '' : ok ? '찾은 노래가 없습니다' : '검색하지 못했습니다. 다시 눌러 주세요';
+    note = out.length ? '' : "'" + asking + "' 검색 결과를 받지 못했습니다 (" + trace.trim() + ')';
     list();
   }
   function clock(t) {
