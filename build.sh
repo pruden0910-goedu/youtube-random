@@ -5,11 +5,8 @@ cd "$(dirname "$0")"; BT=$SDK/build-tools/35.0.0; JAR=$SDK/platforms/android-35/
 # 저장소를 옮기며 빌드 번호가 1부터 다시 시작해서, 앞서 설치한 5보다 커지게 10을 더한다.
 N=$((${GITHUB_RUN_NUMBER:-1} + 10))
 rm -rf out; mkdir -p out/classes
-# 깃허브에는 파일을 한곳에 올리므로 여기서 폴더로 나눈다.
-if [ -f MainActivity.java ]; then
-  mkdir -p src/kr/random/youtube res/drawable assets
-  mv *.java src/kr/random/youtube/; mv icon.xml ic_*.xml res/drawable/; mv player.js assets/
-fi
+# 앱이 켤 때마다 맨 위의 player.js를 받아 가므로 그 파일을 그대로 넣는다.
+mkdir -p assets; cp player.js assets/
 $BT/aapt2 compile --dir res -o out/res.zip
 $BT/aapt2 link -I $JAR --manifest AndroidManifest.xml --version-code "$N" --version-name "$N" -A assets --java out/gen -o out/raw.apk out/res.zip
 javac -encoding UTF-8 --release 11 -cp $JAR -d out/classes src/kr/random/youtube/*.java out/gen/kr/random/youtube/R.java
