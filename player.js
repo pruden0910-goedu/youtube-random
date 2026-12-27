@@ -59,7 +59,10 @@
       '#rp-row #rp-q{padding:0 4px}' +
       '#rp-menu{position:absolute;right:56px;bottom:52px;background:#222;border-radius:8px;padding:4px 0;max-height:calc(100vh - 64px);overflow:auto;touch-action:pan-y}' +
       '#rp-menu div{padding:12px 20px;white-space:nowrap}' +
-      '#rp-tab{position:absolute;left:8px;top:8px;padding:12px 16px;border-radius:22px;background:#222}' +
+      '#rp-menu.rp-left div{padding:9px 20px}' +
+      '#rp-tab,#rp-cc,#rp-fit{position:absolute;top:8px;padding:12px 16px;border-radius:22px;background:#222}#rp-tab{left:8px}#rp-cc{right:8px}#rp-fit{left:32px;display:none}.rp-wide #rp-fit{display:block}' +
+      '.rp-wide #rp-cc{right:32px}.rp-wide .rp-away #rp-cc,.rp-wide .rp-away #rp-fit{display:none}#rp-menu.rp-left{left:32px;right:auto;top:56px;bottom:auto}' +
+      'html.rp-nocc #movie_player>.ytp-caption-window-container{display:none!important}' +
       '.rp-wide #rp-tab{display:none}' +
       '#rp-list{position:absolute;inset:0 0 68px;background:#000;display:flex;flex-direction:column;line-height:1.35}' +
       '.rp-wide #rp-list{display:none}' +
@@ -86,7 +89,7 @@
   }
   window.rp = {
     quality: function (q) { want = q; applied = false; },
-    wide: function (on) { wide = on; document.documentElement.classList.toggle('rp-wide', on); draw(ui && ui.full, on ? SMALL : WIDE); wake(); },
+    wide: function (on) { wide = on; document.documentElement.classList.toggle('rp-wide', on); draw(ui && ui.full, on ? SMALL : WIDE); if (ui) closeMenu(); wake(); },
     upgrade: function () { canUpgrade = true; if (ui) ui.up.style.display = ''; },
     idle: function () { if (ui) ui.next.style.opacity = 1; },
     toggle: function () { toggle(); },
@@ -183,12 +186,12 @@
     ui.list = add(ui.box, 'div', 'rp-list');
     var line = add(ui.list, 'form'), input = add(line, 'input');
     line.className = 'rp-line';
-    input.type = 'search'; input.placeholder = '노래 검색'; input.enterKeyHint = 'search';
-    function go() { input.blur(); if (input.value.trim()) search(input.value.trim()); else { results = null; note = ''; list(); } }
+    input.type = 'search'; input.placeholder = '음악 영상 검색'; input.enterKeyHint = 'search';
+    function go() { input.blur(); if (input.value.trim()) search(input.value.trim()); else { turn++; results = null; note = ''; list(); } }
     // 한글을 조합하는 중에 눌러도 검색되게 폼으로 받는다.
     line.addEventListener('submit', function (e) { e.preventDefault(); e.stopPropagation(); go(); });
     add(line, 'div', '', '검색', go).textContent = '검색';
-    add(line, 'div', '', '닫기', function () { if (results || note) { results = null; note = ''; input.value = ''; list(); } else closeList(); }).textContent = '닫기';
+    add(line, 'div', '', '닫기', function () { turn++; if (results || note) { results = null; note = ''; input.value = ''; list(); } else closeList(); }).textContent = '닫기';
     ui.songs = add(ui.list, 'div', 'rp-songs');
     list();
   }
@@ -200,7 +203,7 @@
       var back = add(ui.songs, 'div'); back.className = 'rp-line';
       add(back, 'div', '', '랜덤 영상으로 돌아가기', function () { music(false); closeList(); app.next(); }).textContent = '랜덤 영상으로 돌아가기';
     }
-    var say = note || (results ? '검색 결과' : songs.length ? '내 목록 ' + songs.length + '곡' : '노래를 검색해서 목록에 넣으세요');
+    var say = note || (results ? '검색 결과' : songs.length ? '내 목록 ' + songs.length + '곡' : '음악을 검색해서 목록에 넣으세요');
     add(ui.songs, 'p').textContent = say;
     (results || (note ? [] : songs)).forEach(function (s) {
       var row = add(ui.songs, 'div'), name = add(row, 'div', '', s.t + ' 재생', function () {
@@ -218,14 +221,66 @@
       b.textContent = !results ? '빼기' : has(s.id) ? '넣음' : '추가';
     });
   }
-  // 유튜브 뮤직에서 '노래'로 거른 결과를 받는다. 비어 있으면 거르는 방법을 바꿔 다시 찾는다.
-  var WAYS = [['EgWKAQIIAWoMEA4QChADEAQQCRAF', '1.20261201.01.00'], ['EgWKAQIIAWoKEAkQBRAKEAMQBA==', '1.20250601.01.00'], ['EgWKAQIQAWoMEA4QChADEAQQCRAF', '1.20261201.01.00'], ['', '1.20261201.01.00']];
-  var asking = '', way = 0, trace = '';
-  function search(q) { asking = q; way = 0; trace = ''; results = null; note = "'" + q + "' 찾는 중입니다"; list(); send(); }
+  // 유튜브에서 검색한 뒤 영상마다 붙은 카테고리를 확인해 '음악'인 것만 보여 준다.
+  var turn = 0, asking = '', way = 0, trace = '';
+  function ask(path, body) {
+    body.context = { client: { clientName: 'WEB', clientVersion: '2.20261201.00.00', hl: 'ko', gl: 'KR' } };
+    return fetch('/youtubei/v1/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (x) { if (!x.ok) throw new Error(x.status); return x.json(); });
+  }
+  function said(t) { return !t ? '' : t.simpleText || (t.runs || []).map(function (x) { return x.text; }).join(''); }
+  function category(id) {
+    return ask('player?prettyPrint=false&fields=microformat', { videoId: id }).then(function (o) {
+      return o.microformat.playerMicroformatRenderer.category || Promise.reject();
+    }).catch(function () {
+      return fetch('/watch?v=' + id).then(function (x) { return x.text(); }).then(function (t) { return (t.match(/category(?:"|\\x22)+:(?:"|\\x22)+([^"\\]+)/) || [])[1] || ''; });
+    }).catch(function () { return ''; });
+  }
+  function search(q) {
+    var mine = ++turn, known = 0, seen = {}, page = 0;
+    function live() { return mine === turn && ui && ui.list; }
+    asking = q; results = null; note = "'" + q + "' 찾는 중입니다"; list();
+    // 유튜브 검색이나 카테고리 확인이 막히면 유튜브 뮤직에서 찾는다.
+    function other() { if (live()) { way = 0; trace = ''; send(); } }
+    function more(body) {
+      return ask('search?prettyPrint=false', body).then(function (o) {
+        var todo = [], token = '';
+        each(o, function (x) {
+          var v = x.videoRenderer, c = x.continuationCommand;
+          if (c && c.token) token = c.token;
+          if (v && v.videoId && !seen[v.videoId]) { seen[v.videoId] = 1; todo.push({ id: v.videoId, t: said(v.title), a: [said(v.ownerText), said(v.lengthText)].filter(Boolean).join(' • ') }); }
+        });
+        var kinds = [], at = 0;
+        // 확인이 끝난 데까지 검색 순서대로 보여 준다.
+        function put() {
+          var before = at;
+          while (at < todo.length && kinds[at] !== undefined) {
+            if (/^(music|음악)$/i.test(kinds[at])) { results = results || []; results.push(todo[at]); }
+            at++;
+          }
+          if (at !== before && results) { note = ''; var y = ui.songs.scrollTop; list(); ui.songs.scrollTop = y; }
+        }
+        var next = 0;
+        function work() {
+          if (!live() || next >= todo.length) return;
+          var i = next++;
+          return category(todo[i].id).then(function (k) { kinds[i] = k; if (k) known++; if (live()) put(); return work(); });
+        }
+        return Promise.all([work(), work(), work(), work(), work()]).then(function () {
+          if (!live()) return;
+          if (!known) return other();
+          if ((!results || results.length < 10) && token && ++page < 3) return more({ continuation: token });
+          if (!results) { note = "'" + q + "' 검색 결과에 음악 영상이 없습니다"; list(); }
+        });
+      });
+    }
+    more({ query: q, params: 'EgIQAQ==' }).catch(function () { if (!results) other(); });
+  }
+  var WAYS = [['EgWKAQIQAWoMEA4QChADEAQQCRAF', '1.20261201.01.00'], ['EgWKAQIIAWoMEA4QChADEAQQCRAF', '1.20261201.01.00'], ['EgWKAQIIAWoKEAkQBRAKEAMQBA==', '1.20250601.01.00']];
   function send() {
-    var body = { context: { client: { clientName: 'WEB_REMIX', clientVersion: WAYS[way][1], hl: 'ko', gl: 'KR' } }, query: asking };
-    if (WAYS[way][0]) body.params = WAYS[way][0];
-    app.post('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', JSON.stringify(body));
+    app.post('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', JSON.stringify({
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: WAYS[way][1], hl: 'ko', gl: 'KR' } }, query: asking, params: WAYS[way][0]
+    }));
   }
   function each(o, f) { if (o && typeof o === 'object' && f(o) !== false) Object.keys(o).forEach(function (k) { each(o[k], f); }); }
   // 줄 하나에서 영상 번호와 글자를 뽑는다. 유튜브가 줄 이름을 바꿔도 찾게 이름은 끝부분만 본다.
@@ -259,6 +314,28 @@
     note = out.length ? '' : "'" + asking + "' 검색 결과를 받지 못했습니다 (" + trace.trim() + ')';
     list();
   }
+  // 자막: 고른 적이 없으면 유튜브가 하는 대로 두고, 고르면 다음 영상에도 이어진다.
+  var cc = '', ccFor = '', ccTry = 0;
+  try { cc = localStorage.getItem('rp-cc') || ''; } catch (e) {}
+  function track(p) { try { var t = p.getOption && p.getOption('captions', 'track'); return (t && t.languageCode) || ''; } catch (e) { return ''; } }
+  function ccOn(p) { return cc === '0' ? false : cc === '1' || !!track(p) || !!p.querySelector('.caption-window'); }
+  function ccFlip() {
+    cc = ccOn(player()) ? '0' : '1'; ccFor = ''; ccTry = 0;
+    try { localStorage.setItem('rp-cc', cc); } catch (e) {}
+  }
+  function ccApply(p) {
+    document.documentElement.classList.toggle('rp-nocc', cc === '0');
+    if (cc !== '1' || !p.setOption) return;
+    var id = current();
+    if (ccFor !== id) { ccFor = id; ccTry = 0; }
+    // 자막 목록이 늦게 오므로 켜질 때까지 1.5초마다 열 번 시도한다. 한국어가 있으면 한국어를 쓴다.
+    if (ccTry >= 50 || ccTry++ % 5 || track(p)) return;
+    try {
+      if (p.loadModule) p.loadModule('captions');
+      var l = p.getOption('captions', 'tracklist') || [], t = l.filter(function (x) { return /^ko/.test(x.languageCode); })[0] || l[0];
+      if (t) p.setOption('captions', 'track', t);
+    } catch (e) {}
+  }
   function clock(t) {
     t = Math.floor(t);
     var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
@@ -273,6 +350,7 @@
       var away = box.classList.contains('rp-away');
       wake();
       if (e.target !== box) return;
+      if (moved) { moved = false; return; }
       if (ui.menu) closeMenu(); else if (!away) toggle();
     });
     var bar = add(box, 'div', 'rp-bar'), seek = add(bar, 'div', 'rp-seek'), row = add(bar, 'div', 'rp-row');
@@ -297,6 +375,9 @@
     ui.full = add(row, 'div', '', '전체 화면', function () { app.wide(!wide); });
     ui.next = add(row, 'div', '', '다른 영상', function () { if (skip()) return; ui.next.style.opacity = .35; app.next(); });
     draw(ui.next, NEXT);
+    ui.fit = add(box, 'div', 'rp-fit', '화면 맞춤', fitMenu);
+    gestures(box);
+    ui.cc = add(box, 'div', 'rp-cc', '자막', ccFlip);
     if (app.post) {
       ui.tab = add(box, 'div', 'rp-tab', '음악 모드', openList);
       ui.tab.textContent = '음악';
@@ -318,15 +399,75 @@
     if (!dragging) show(v.currentTime, v.duration);
     ui.seek.style.visibility = isFinite(v.duration) ? '' : 'hidden';
     ui.s.textContent = speed + '배';
+    ui.cc.textContent = ccOn(player()) ? '자막 켬' : '자막 끔';
+    ui.fit.textContent = FITS.filter(function (f) { return f[0] === fit; })[0][1];
+    ui.cc.style.opacity = ccOn(player()) ? 1 : .6;
     ui.q.textContent = ((want === 'auto' ? '자동 ' : '') + now()).trim();
     ui.box.classList.toggle('rp-away', wide && !v.paused && !ui.menu && !dragging && Date.now() > awakeUntil);
   }
+  // 전체 화면에서 영상을 어떻게 채울지. 숫자는 '전체 보기'에서 키운 배율이다.
+  var FITS = [['all', '전체 보기'], ['x', '좌우 맞춤'], ['y', '위아래 맞춤'], ['fill', '화면에 늘림'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%']];
+  var fit = 'all', panX = 0, panY = 0, spareX = 0, spareY = 0, panFor = '';
+  try { var f0 = localStorage.getItem('rp-fit'); if (FITS.some(function (f) { return f[0] === f0; })) fit = f0; } catch (e) {}
+  function size(p, v) {
+    var W = p.clientWidth, H = p.clientHeight, kx = W / v.videoWidth, ky = H / v.videoHeight, k = Math.min(kx, ky), m = wide ? fit : 'all';
+    if (m === 'fill') return { W: W, H: H, w: W, h: H };
+    if (m === 'x') k = kx; else if (m === 'y') k = ky; else if (+m) k *= +m;
+    return { W: W, H: H, w: v.videoWidth * k, h: v.videoHeight * k };
+  }
+  function place(p, v) {
+    if (!app || !v || !v.videoWidth) return;
+    var z = size(p, v);
+    if (panFor !== current()) { panFor = current(); panX = panY = 0; }
+    spareX = Math.max(0, (z.w - z.W) / 2); spareY = Math.max(0, (z.h - z.H) / 2);
+    if (spareX < 1) spareX = 0;
+    if (spareY < 1) spareY = 0;
+    panX = Math.max(-spareX, Math.min(spareX, panX)); panY = Math.max(-spareY, Math.min(spareY, panY));
+    function set(n, x) { v.style.setProperty(n, x, 'important'); }
+    set('object-fit', 'fill'); set('right', 'auto'); set('bottom', 'auto');
+    set('width', z.w + 'px'); set('height', z.h + 'px');
+    set('left', (z.W - z.w) / 2 + panX + 'px'); set('top', (z.H - z.h) / 2 + panY + 'px');
+  }
+  function fitMenu() {
+    if (ui.menu) return closeMenu();
+    ui.menu = add(ui.box, 'div', 'rp-menu');
+    ui.menu.className = 'rp-left';
+    FITS.forEach(function (f) {
+      add(ui.menu, 'div', '', f[1], function () {
+        fit = f[0]; panX = panY = 0;
+        try { localStorage.setItem('rp-fit', fit); } catch (e) {}
+        closeMenu(); place(player(), video());
+      }).textContent = (f[0] === fit ? '✓ ' : '') + f[1];
+    });
+  }
+  // 위로 밀면 전체 화면, 아래로 밀면 원래 화면. 영상이 화면 밖으로 넘친 쪽은 밀어서 옮긴다.
+  function gestures(box) {
+    var from = null;
+    box.addEventListener('pointerdown', function (e) {
+      moved = false;
+      from = e.isPrimary && e.target === box ? { x: e.clientX, y: e.clientY, px: panX, py: panY, edge: e.clientY < 24 || e.clientY > innerHeight - 24 } : null;
+    });
+    box.addEventListener('pointermove', function (e) {
+      if (!from || !e.isPrimary) return;
+      var dx = e.clientX - from.x, dy = e.clientY - from.y;
+      if (Math.abs(dx) + Math.abs(dy) > 12) moved = true;
+      if (moved && wide && (spareX || spareY)) { panX = from.px + dx; panY = from.py + dy; place(player(), video()); }
+    });
+    box.addEventListener('pointerup', function (e) {
+      if (!from || !e.isPrimary) return;
+      var dx = e.clientX - from.x, dy = e.clientY - from.y, ok = !from.edge && Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.5;
+      from = null;
+      if (ok && !wide && dy < 0) app.wide(true);
+      if (ok && wide && dy > 0 && !spareY) app.wide(false);
+    });
+    box.addEventListener('pointercancel', function () { from = null; });
+  }
+  var moved = false;
   // 자막은 영상 바로 아래에 두고, 아래에 자리가 없으면 영상 안쪽 아래에 둔다.
   function captions(p, v) {
     var c = p.querySelector('.ytp-caption-window-container');
     if (!c || !v.videoWidth) return;
-    var W = p.clientWidth, H = p.clientHeight, k = Math.min(W / v.videoWidth, H / v.videoHeight);
-    var w = v.videoWidth * k, h = v.videoHeight * k, top = (H - h) / 2, room = top - (app ? 0 : 110), below = room >= 84;
+    var z = size(p, v), W = z.W, H = z.H, w = Math.min(W, z.w), h = Math.min(H, z.h), top = (H - h) / 2, room = top - (app ? 0 : 110), below = room >= 84;
     var lift = !below && wide && ui && !ui.box.classList.contains('rp-away') ? Math.max(0, 68 - top) : 0;
     function set(n, x) { c.style.setProperty(n, Math.round(x) + 'px', 'important'); }
     set('left', below ? 0 : (W - w) / 2); set('width', below ? W : w);
@@ -357,6 +498,7 @@
     }
     if (v.controls !== !app) v.controls = !app;
     if (app) refresh(v);
+    place(p, v);
     captions(p, v);
     // 3. 그래도 광고가 나오면 건너뛰기를 누르거나 끝으로 넘긴다.
     if (p.classList.contains('ad-showing')) {
@@ -367,7 +509,7 @@
       return;
     }
     if (v.__ad) { v.__ad = false; v.muted = false; }
-    if (app) pace(p, v);
+    if (app) { pace(p, v); ccApply(p); }
     report(p, v);
     // 노래가 끝나면 다음 노래로 넘어간다.
     if (v.ended && started && Date.now() - ended > 5000 && music()) { ended = Date.now(); skip(); }
