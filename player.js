@@ -60,8 +60,13 @@
       '#rp-menu{position:absolute;right:56px;bottom:52px;background:#222;border-radius:8px;padding:4px 0;max-height:calc(100vh - 64px);overflow:auto;touch-action:pan-y}' +
       '#rp-menu div{padding:12px 20px;white-space:nowrap}' +
       '#rp-menu.rp-left div{padding:9px 20px}' +
-      '#rp-tab,#rp-cc,#rp-fit{position:absolute;top:8px;padding:12px 16px;border-radius:22px;background:#222}#rp-tab{left:8px}#rp-cc{right:8px}#rp-fit{left:32px;display:none}.rp-wide #rp-fit{display:block}' +
-      '.rp-wide #rp-cc{right:32px}.rp-wide .rp-away #rp-cc,.rp-wide .rp-away #rp-fit{display:none}#rp-menu.rp-left{left:32px;right:auto;top:56px;bottom:auto}' +
+      '#rp-tab,#rp-cc,#rp-fit{position:absolute;top:8px;padding:12px 16px;border-radius:22px;background:#222}#rp-tab{left:8px}#rp-cc{right:60px}#rp-fit{left:32px;display:none}.rp-wide #rp-fit{display:block}' +
+      '#rp-set{position:absolute;top:8px;right:8px;width:44px;height:38px;border-radius:22px;background:#222;display:flex;align-items:center;justify-content:center}#rp-set svg{width:22px;height:22px;fill:#fff}' +
+      '#rp-menu.rp-set{top:56px;right:8px;bottom:auto}#rp-menu.rp-set div{padding:9px 20px}#rp-menu p{margin:0;padding:10px 20px 6px;color:#aaa;font-size:12px}.rp-wide #rp-menu.rp-set,.rp-wide #rp-set{right:32px}' +
+      '#rp-flash{position:absolute;top:calc(50% - 34px);transform:translate(-50%,-50%);min-width:72px;height:72px;box-sizing:border-box;border-radius:36px;background:rgba(0,0,0,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;animation:rp-pop .55s ease-out forwards}.rp-wide #rp-flash{top:50%}#rp-flash svg{width:34px;height:34px;fill:#fff;display:block}#rp-flash span{font-size:13px}' +
+      '@keyframes rp-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}60%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.25)}}' +
+      '#rp-fast{position:absolute;top:60px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:20px;background:rgba(0,0,0,.6);pointer-events:none}' +
+      '.rp-wide #rp-cc{right:84px}.rp-wide .rp-away #rp-set,.rp-wide .rp-away #rp-cc,.rp-wide .rp-away #rp-fit{display:none}#rp-menu.rp-left{left:32px;right:auto;top:56px;bottom:auto}' +
       'html.rp-nocc #movie_player>.ytp-caption-window-container{display:none!important}' +
       '.rp-wide #rp-tab{display:none}' +
       '#rp-list{position:absolute;inset:0 0 68px;background:#000;display:flex;flex-direction:column;line-height:1.35}' +
@@ -101,15 +106,22 @@
   var app = window.rpApp, ui = null, wide = !!window.__rpWide, canUpgrade = !!window.__rpUpgrade, awakeUntil = 0, dragging = false;
   var PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z', NEXT = 'M6 18l8.5-6L6 6zM16 6h2v12h-2z',
     WIDE = 'M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z',
+    BACK = 'M11 6v12l-8.5-6zM21 6v12l-8.5-6z', AHEAD = 'M13 6v12l8.5-6zM3 6v12l8.5-6z',
+    GEAR = 'M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.600 11a7.500 7.500 0 0 0 0 2l-2.200 1.600 2 3.500 2.500-1a7.600 7.600 0 0 0 1.700 1l.4 2.600h4l.4-2.600a7.600 7.600 0 0 0 1.700-1l2.500 1 2-3.500zM13 15.200a3.200 3.200 0 1 1 0-6.400 3.200 3.200 0 0 1 0 6.400z',
     SMALL = 'M5 16h3v3h2v-5H5zM8 8H5v2h5V5H8zM14 19h2v-3h3v-2h-5zM16 8V5h-2v5h5V8z';
   // 재생 속도는 다음 영상과 다음에 켤 때에도 이어진다.
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], speed = 1;
   try { var kept = +localStorage.getItem('rp-speed'); if (SPEEDS.indexOf(kept) >= 0) speed = kept; } catch (e) {}
+  // 두 번 눌러 건너뛰는 간격(초)
+  var STEPS = [5, 10, 15, 30, 60], step = 10;
+  try { var s0 = +localStorage.getItem('rp-step'); if (STEPS.indexOf(s0) >= 0) step = s0; } catch (e) {}
+  var hold = false;
   function setSpeed(n) { speed = n; try { localStorage.setItem('rp-speed', n); } catch (e) {} }
   function pace(p, v) {
-    if (v.playbackRate === speed) return;
-    if (p.setPlaybackRate) p.setPlaybackRate(speed);
-    v.playbackRate = speed;
+    var n = hold ? 2 : speed;
+    if (v.playbackRate === n) return;
+    if (p.setPlaybackRate) p.setPlaybackRate(n);
+    v.playbackRate = n;
   }
   var NAME = { highres: '4320p', hd2160: '2160p', hd1440: '1440p', hd1080: '1080p', hd720: '720p', large: '480p', medium: '360p', small: '240p', tiny: '144p' };
   function player() { return document.getElementById('movie_player'); }
@@ -140,6 +152,46 @@
     if (NAME[q]) return NAME[q];
     var n = v ? Math.min(v.videoWidth, v.videoHeight) : 0;
     return n ? n + 'p' : '';
+  }
+  // 누른 것이 보이게 잠깐 커지며 사라지는 표시. side: -1 왼쪽, 0 가운데, 1 오른쪽
+  function flash(side, d, text) {
+    if (ui.flash) ui.flash.remove();
+    var f = ui.flash = add(ui.box, 'div', 'rp-flash');
+    f.style.left = side < 0 ? '20%' : side > 0 ? '80%' : '50%';
+    if (d) draw(add(f, 'div'), d);
+    if (text) add(f, 'span').textContent = text;
+    f.addEventListener('animationend', function () { f.remove(); if (ui.flash === f) ui.flash = null; });
+  }
+  function tapToggle() { var v = video(); if (!v) return; flash(0, v.paused ? PLAY : PAUSE); toggle(); }
+  // 가운데는 바로 재생/일시정지. 양옆은 두 번부터 건너뛰고, 이어서 누를 때마다 더 간다.
+  var tapSide = 0, tapAt = 0, tapWait = 0, jumped = 0, goal = 0;
+  function tap(x, away) {
+    var side = x < .35 ? -1 : x > .65 ? 1 : 0, v = video(), p = player(), t = Date.now();
+    var again = side && side === tapSide && t - tapAt < (jumped ? 700 : 300);
+    clearTimeout(tapWait);
+    tapSide = side; tapAt = t;
+    if (!again) {
+      jumped = 0;
+      if (away) return;
+      if (side) tapWait = setTimeout(tapToggle, 300); else tapToggle();
+      return;
+    }
+    if (!v || !isFinite(v.duration)) return;
+    if (!jumped) goal = v.currentTime;
+    var to = Math.max(0, Math.min(v.duration - .5, goal + side * step));
+    jumped += step; goal = to;
+    if (p.seekTo) p.seekTo(to, true); else v.currentTime = to;
+    show(to, v.duration);
+    flash(side, side < 0 ? BACK : AHEAD, jumped + '초');
+  }
+  function setMenu() {
+    if (ui.menu) return closeMenu();
+    ui.menu = add(ui.box, 'div', 'rp-menu');
+    ui.menu.className = 'rp-set';
+    add(ui.menu, 'p').textContent = '두 번 눌러 건너뛰는 간격';
+    STEPS.forEach(function (n) {
+      add(ui.menu, 'div', '', n + '초', function () { step = n; try { localStorage.setItem('rp-step', n); } catch (e) {} closeMenu(); }).textContent = (n === step ? '✓ ' : '') + n + '초';
+    });
   }
   function closeMenu() { if (ui.menu) { ui.menu.remove(); ui.menu = null; } }
   function speedMenu() {
@@ -351,7 +403,7 @@
       wake();
       if (e.target !== box) return;
       if (moved) { moved = false; return; }
-      if (ui.menu) closeMenu(); else if (!away) toggle();
+      if (ui.menu) closeMenu(); else tap(e.clientX / innerWidth, away);
     });
     var bar = add(box, 'div', 'rp-bar'), seek = add(bar, 'div', 'rp-seek'), row = add(bar, 'div', 'rp-row');
     add(seek, 'i'); ui.done = add(seek, 'i'); ui.dot = add(seek, 'b'); ui.seek = seek;
@@ -377,6 +429,7 @@
     draw(ui.next, NEXT);
     ui.fit = add(box, 'div', 'rp-fit', '화면 맞춤', fitMenu);
     gestures(box);
+    ui.set = add(box, 'div', 'rp-set', '설정', setMenu); draw(ui.set, GEAR);
     ui.cc = add(box, 'div', 'rp-cc', '자막', ccFlip);
     if (app.post) {
       ui.tab = add(box, 'div', 'rp-tab', '음악 모드', openList);
@@ -442,25 +495,43 @@
   }
   // 위로 밀면 전체 화면, 아래로 밀면 원래 화면. 영상이 화면 밖으로 넘친 쪽은 밀어서 옮긴다.
   function gestures(box) {
-    var from = null;
+    var from = null, timer = 0;
+    // 같은 자리를 0.5초 누르고 있으면 뗄 때까지 2배속
+    function release() {
+      clearTimeout(timer);
+      if (!hold) return;
+      hold = false; moved = true;
+      if (ui.fast) { ui.fast.remove(); ui.fast = null; }
+      var v = video(); if (v) pace(player(), v);
+    }
+    box.addEventListener('contextmenu', function (e) { if (e.target === box) e.preventDefault(); });
     box.addEventListener('pointerdown', function (e) {
       moved = false;
       from = e.isPrimary && e.target === box ? { x: e.clientX, y: e.clientY, px: panX, py: panY, edge: e.clientY < 24 || e.clientY > innerHeight - 24 } : null;
+      release(); moved = false;
+      if (from) timer = setTimeout(function () {
+        var v = video();
+        if (!v || v.paused || moved || ui.menu) return;
+        hold = true; pace(player(), v);
+        ui.fast = add(box, 'div', 'rp-fast'); ui.fast.textContent = '2배속';
+      }, 500);
     });
     box.addEventListener('pointermove', function (e) {
-      if (!from || !e.isPrimary) return;
+      if (!from || !e.isPrimary || hold) return;
       var dx = e.clientX - from.x, dy = e.clientY - from.y;
-      if (Math.abs(dx) + Math.abs(dy) > 12) moved = true;
+      if (Math.abs(dx) + Math.abs(dy) > 12) { moved = true; clearTimeout(timer); }
       if (moved && wide && (spareX || spareY)) { panX = from.px + dx; panY = from.py + dy; place(player(), video()); }
     });
     box.addEventListener('pointerup', function (e) {
       if (!from || !e.isPrimary) return;
+      if (hold) { from = null; release(); return; }
+      release();
       var dx = e.clientX - from.x, dy = e.clientY - from.y, ok = !from.edge && Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.5;
       from = null;
       if (ok && !wide && dy < 0) app.wide(true);
       if (ok && wide && dy > 0 && !spareY) app.wide(false);
     });
-    box.addEventListener('pointercancel', function () { from = null; });
+    box.addEventListener('pointercancel', function () { from = null; release(); });
   }
   var moved = false;
   // 자막은 영상 바로 아래에 두고, 아래에 자리가 없으면 영상 안쪽 아래에 둔다.
