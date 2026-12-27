@@ -65,6 +65,7 @@
       '#rp-menu.rp-set{top:56px;right:8px;bottom:auto}#rp-menu.rp-set div{padding:9px 20px}#rp-menu p{margin:0;padding:10px 20px 6px;color:#aaa;font-size:12px}.rp-wide #rp-menu.rp-set,.rp-wide #rp-set{right:32px}' +
       '#rp-flash{position:absolute;top:calc(50% - 34px);transform:translate(-50%,-50%);min-width:72px;height:72px;box-sizing:border-box;border-radius:36px;background:rgba(0,0,0,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;animation:rp-pop .55s ease-out forwards}.rp-wide #rp-flash{top:50%}#rp-flash svg{width:34px;height:34px;fill:#fff;display:block}#rp-flash span{font-size:13px}' +
       '@keyframes rp-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}60%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.25)}}' +
+      '#rp-name{position:absolute;left:0;right:0;bottom:68px;padding:6px 16px;box-sizing:border-box;line-height:1.35;font-size:15px;pointer-events:none;text-shadow:0 0 4px #000,0 1px 2px #000;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#rp-name:empty{display:none}.rp-wide #rp-name{padding:6px 40px;-webkit-line-clamp:1}.rp-wide .rp-away #rp-name{display:none}' +
       '#rp-fast{position:absolute;top:60px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:20px;background:rgba(0,0,0,.6);pointer-events:none}' +
       '.rp-wide #rp-cc{right:84px}.rp-wide .rp-away #rp-set,.rp-wide .rp-away #rp-cc,.rp-wide .rp-away #rp-fit{display:none}#rp-menu.rp-left{left:32px;right:auto;top:56px;bottom:auto}' +
       'html.rp-nocc #movie_player>.ytp-caption-window-container{display:none!important}' +
@@ -115,7 +116,8 @@
   // 두 번 눌러 건너뛰는 간격(초)
   var STEPS = [5, 10, 15, 30, 60], step = 10;
   try { var s0 = +localStorage.getItem('rp-step'); if (STEPS.indexOf(s0) >= 0) step = s0; } catch (e) {}
-  var hold = false;
+  var hold = false, named = true;
+  try { named = localStorage.getItem('rp-name') !== '0'; } catch (e) {}
   function setSpeed(n) { speed = n; try { localStorage.setItem('rp-speed', n); } catch (e) {} }
   function pace(p, v) {
     var n = hold ? 2 : speed;
@@ -188,6 +190,7 @@
     if (ui.menu) return closeMenu();
     ui.menu = add(ui.box, 'div', 'rp-menu');
     ui.menu.className = 'rp-set';
+    add(ui.menu, 'div', '', '영상 제목 보기', function () { named = !named; try { localStorage.setItem('rp-name', named ? '1' : '0'); } catch (e) {} closeMenu(); }).textContent = (named ? '✓ ' : '') + '영상 제목 보기';
     add(ui.menu, 'p').textContent = '두 번 눌러 건너뛰는 간격';
     STEPS.forEach(function (n) {
       add(ui.menu, 'div', '', n + '초', function () { step = n; try { localStorage.setItem('rp-step', n); } catch (e) {} closeMenu(); }).textContent = (n === step ? '✓ ' : '') + n + '초';
@@ -448,6 +451,7 @@
     draw(ui.next, NEXT);
     ui.fit = add(box, 'div', 'rp-fit', '화면 맞춤', fitMenu);
     gestures(box);
+    ui.name = add(box, 'div', 'rp-name');
     ui.set = add(box, 'div', 'rp-set', '설정', setMenu); draw(ui.set, GEAR);
     ui.cc = add(box, 'div', 'rp-cc', '자막', ccFlip);
     if (app.post) {
@@ -472,6 +476,8 @@
     draw(ui.play, v.paused ? PLAY : PAUSE);
     if (!dragging) show(v.currentTime, v.duration);
     ui.seek.style.visibility = isFinite(v.duration) ? '' : 'hidden';
+    var n = named ? title(player()) : '';
+    if (ui.name.textContent !== n) ui.name.textContent = n;
     ui.s.textContent = speed + '배';
     ui.cc.textContent = ccOn(player()) ? '자막 켬' : '자막 끔';
     if (ui.back) { ui.back.classList.toggle('rp-now', !music()); ui.tab.classList.toggle('rp-now', music()); }
@@ -560,18 +566,23 @@
   function captions(p, v) {
     var c = p.querySelector('.ytp-caption-window-container');
     if (!c || !v.videoWidth) return;
-    var z = size(p, v), W = z.W, H = z.H, w = Math.min(W, z.w), h = Math.min(H, z.h), top = (H - h) / 2, room = top - (app ? 0 : 110), below = room >= 84;
-    var lift = !below && wide && ui && !ui.box.classList.contains('rp-away') ? Math.max(0, 68 - top) : 0;
+    var z = size(p, v), W = z.W, H = z.H, w = Math.min(W, z.w), h = Math.min(H, z.h), top = (H - h) / 2, name = ui && ui.name.offsetHeight || 0, room = top - (app ? wide ? 0 : name : 110), below = room >= 84;
+    // 버튼 줄과 제목에 가리지 않을 만큼 올린다.
+    var lift = below || !ui ? 0 : Math.max(0, (wide ? ui.box.classList.contains('rp-away') ? 0 : 68 + name : name) - top);
     function set(n, x) { c.style.setProperty(n, Math.round(x) + 'px', 'important'); }
     set('left', below ? 0 : (W - w) / 2); set('width', below ? W : w);
     set('top', below ? top + h + 10 : top); set('height', below ? room - 10 : h - 12 - lift);
     c.classList.toggle('rp-below', below); c.classList.toggle('rp-over', !below);
   }
   // 알림과 잠금 화면의 버튼이 맞게 보이도록 재생 상태와 제목을 앱에 알린다.
+  function title(p) {
+    var d = p.getVideoData && p.getVideoData();
+    return (d && d.title) || document.title.replace(/ - YouTube$/, '').replace(/^YouTube$/, '');
+  }
   var told = '';
   function report(p, v) {
     if (!app || !app.state) return;
-    var d = p.getVideoData && p.getVideoData(), t = (d && d.title) || document.title.replace(/ - YouTube$/, ''), s = !v.paused && !v.ended;
+    var t = title(p), s = !v.paused && !v.ended;
     if (told === s + t) return;
     told = s + t;
     app.state(s, t);
