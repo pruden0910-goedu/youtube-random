@@ -114,6 +114,7 @@
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], speed = 1;
   try { var kept = +localStorage.getItem('rp-speed'); if (SPEEDS.indexOf(kept) >= 0) speed = kept; } catch (e) {}
   // 두 번 눌러 건너뛰는 간격(초)
+  var BUILD = '12월 28일 2시 5분';
   var STEPS = [5, 10, 15, 30, 60], step = 10;
   try { var s0 = +localStorage.getItem('rp-step'); if (STEPS.indexOf(s0) >= 0) step = s0; } catch (e) {}
   var hold = false, named = true;
@@ -195,6 +196,7 @@
     STEPS.forEach(function (n) {
       add(ui.menu, 'div', '', n + '초', function () { step = n; try { localStorage.setItem('rp-step', n); } catch (e) {} closeMenu(); }).textContent = (n === step ? '✓ ' : '') + n + '초';
     });
+    add(ui.menu, 'p').textContent = '화면 버전 ' + BUILD;
   }
   function closeMenu() { if (ui.menu) { ui.menu.remove(); ui.menu = null; } }
   function speedMenu() {
@@ -575,9 +577,20 @@
     c.classList.toggle('rp-below', below); c.classList.toggle('rp-over', !below);
   }
   // 알림과 잠금 화면의 버튼이 맞게 보이도록 재생 상태와 제목을 앱에 알린다.
+  // 제목은 재생기, 영상 정보, 페이지 제목 순으로 찾고, 다 없으면 유튜브에 한 번 물어본다.
+  var names = {};
   function title(p) {
-    var d = p.getVideoData && p.getVideoData();
-    return (d && d.title) || document.title.replace(/ - YouTube$/, '').replace(/^YouTube$/, '');
+    var id = current(), r = null, t = '';
+    function of(v) { return v && v.title && (!v.videoId || !id || v.videoId === id) ? v.title : ''; }
+    try { t = of(p.getVideoData && p.getVideoData()); } catch (e) {}
+    try { r = !t && p.getPlayerResponse && p.getPlayerResponse(); } catch (e) {}
+    t = t || of(r && r.videoDetails) || of(first && first.videoDetails) || document.title.replace(/ - YouTube$/, '').replace(/^YouTube$/, '').trim();
+    if (t || !id) return t;
+    if (names[id] === undefined) {
+      names[id] = '';
+      fetch('/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id)).then(function (x) { return x.json(); }).then(function (o) { names[id] = o.title || ''; }).catch(function () {});
+    }
+    return names[id];
   }
   var told = '';
   function report(p, v) {
