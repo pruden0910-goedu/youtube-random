@@ -117,7 +117,7 @@
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], speed = 1;
   try { var kept = +localStorage.getItem('rp-speed'); if (SPEEDS.indexOf(kept) >= 0) speed = kept; } catch (e) {}
   // 두 번 눌러 건너뛰는 간격(초)
-  var BUILD = '12월 28일 2시 45분';
+  var BUILD = '12월 28일 3시 40분';
   var STEPS = [5, 10, 15, 30, 60], step = 10;
   try { var s0 = +localStorage.getItem('rp-step'); if (STEPS.indexOf(s0) >= 0) step = s0; } catch (e) {}
   var hold = false, named = true;
@@ -199,6 +199,13 @@
     STEPS.forEach(function (n) {
       add(ui.menu, 'div', '', n + '초', function () { step = n; try { localStorage.setItem('rp-step', n); } catch (e) {} closeMenu(); }).textContent = (n === step ? '✓ ' : '') + n + '초';
     });
+    if (app.unlimited && !app.unlimited()) add(ui.menu, 'div', '', '배터리 제한 풀기', function () { closeMenu(); app.askUnlimited(); }).textContent = '배터리 제한 풀기';
+    if (app.exits) add(ui.menu, 'div', '', '꺼진 이유 보기', function () {
+      closeMenu();
+      ui.menu = add(ui.box, 'div', 'rp-menu'); ui.menu.className = 'rp-set';
+      var t = add(ui.menu, 'p'); t.style.cssText = 'color:#fff;white-space:pre-wrap;line-height:1.5;padding:12px 16px;max-width:300px;overflow-wrap:anywhere';
+      t.textContent = app.exits() || '기록이 없습니다';
+    }).textContent = '꺼진 이유 보기';
     add(ui.menu, 'p').textContent = '화면 버전 ' + BUILD;
   }
   function closeMenu() { if (ui.menu) { ui.menu.remove(); ui.menu = null; } }
@@ -668,6 +675,18 @@
     told = s + t;
     app.state(s, t);
   }
+  // 보던 자리를 적어 두고, 화면이 꺼졌다 되살아나면 거기서 잇는다.
+  var saved = null, savedAt = 0;
+  if (window.__rpBack) try {
+    saved = parse(localStorage.getItem('rp-at'));
+    if (saved && saved.id === current()) { if (saved.m) music(true); } else saved = null;
+  } catch (e) {}
+  function keepPlace(p, v) {
+    if (saved) { if (saved.t > 5 && p.seekTo) p.seekTo(saved.t, true); saved = null; return; }
+    if (Date.now() - savedAt < 5000) return;
+    savedAt = Date.now();
+    try { localStorage.setItem('rp-at', JSON.stringify({ id: current(), t: Math.floor(v.currentTime), m: music() })); } catch (e) {}
+  }
   var started = false, asked = 0, ended = 0;
   function tick() {
     var p = document.getElementById('movie_player');
@@ -700,6 +719,7 @@
     report(p, v);
     // 노래가 끝나면 다음 노래로 넘어간다.
     if (v.ended && started && Date.now() - ended > 5000 && music()) { ended = Date.now(); skip(); }
+    if (started && app) keepPlace(p, v);
     if (started && !applied) setQuality(p);
     if (!started) {
       if (p.unMute) p.unMute();

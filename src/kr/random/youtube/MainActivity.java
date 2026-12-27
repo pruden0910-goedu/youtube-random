@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     /** 고친 player.js를 앱을 다시 설치하지 않고 받아 온다. */
     private static final String HOME = "https://raw.githubusercontent.com/pruden0910-goedu/youtube-random/main/";
     private boolean updated, upgrading, serving;
+    private volatile boolean back;
 
     /** 앱이 가려져도 화면에 보이는 것으로 알려 영상이 멈추지 않게 한다. */
     private static class Player extends WebView {
@@ -62,13 +63,8 @@ public class MainActivity extends Activity {
         turn.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
         getWindow().setAttributes(turn);
 
-        web = new Player(this);
-        web.setBackgroundColor(Color.BLACK);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true);
-        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
-        web.setWebViewClient(new Client());
-        web.addJavascriptInterface(new Bridge(), "rpApp");
+        noteCrashes();
+        makeWeb();
 
         retry = new ImageButton(this);
         retry.setImageResource(R.drawable.ic_next);
@@ -91,6 +87,45 @@ public class MainActivity extends Activity {
         PlayService.toggle = () -> tell("toggle()");
         PlayService.next = this::skip;
         play();
+    }
+
+    private void makeWeb() {
+        web = new Player(this);
+        web.setBackgroundColor(Color.BLACK);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new Client());
+        web.addJavascriptInterface(new Bridge(), "rpApp");
+    }
+
+    /** 앱이 오류로 꺼지면 오류 내용을 남긴다. 설정에서 볼 수 있다. */
+    private void noteCrashes() {
+        final Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        final android.content.SharedPreferences store = getPreferences(MODE_PRIVATE);
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            StringBuilder s = new StringBuilder(e.toString());
+            for (Throwable x = e; x != null; x = x.getCause())
+                for (StackTraceElement l : x.getStackTrace())
+                    if (l.getClassName().startsWith("kr.random")) { s.append(" @").append(l.getFileName()).append(':').append(l.getLineNumber()); break; }
+            store.edit().putString("crash", when(System.currentTimeMillis()) + " " + s).commit();
+            if (before != null) before.uncaughtException(t, e);
+        });
+    }
+
+    private static String when(long t) { return new java.text.SimpleDateFormat("M/d HH:mm", Locale.KOREA).format(new Date(t)); }
+
+    /** 휴대폰이 적어 둔, 앱이 꺼진 이유 */
+    private String exits() {
+        StringBuilder s = new StringBuilder();
+        if (Build.VERSION.SDK_INT >= 30)
+            for (android.app.ApplicationExitInfo x : getSystemService(android.app.ActivityManager.class).getHistoricalProcessExitReasons(getPackageName(), 0, 4))
+                s.append(when(x.getTimestamp())).append(" 이유").append(x.getReason()).append('/').append(x.getStatus()).append(" 중요도").append(x.getImportance())
+                    .append(' ').append(x.getPss() / 1024).append("MB ").append(x.getDescription()).append('\n');
+        String c = getPreferences(MODE_PRIVATE).getString("crash", ""), g = getPreferences(MODE_PRIVATE).getString("gone", "");
+        if (!c.isEmpty()) s.append("오류 ").append(c).append('\n');
+        if (!g.isEmpty()) s.append("화면 되살림 ").append(g).append('\n');
+        return s.toString().trim();
     }
 
     /** 알림의 다음 버튼. 음악 모드이면 목록의 다음 노래, 아니면 다른 영상을 튼다. */
@@ -158,7 +193,7 @@ public class MainActivity extends Activity {
 
     /** player.js의 버튼이 부르는 것 */
     private class Bridge {
-        @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; retry.setVisibility(View.GONE); }); }
+        @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; back = false; retry.setVisibility(View.GONE); }); }
         @JavascriptInterface public void state(boolean on, String title) { runOnUiThread(() -> MainActivity.this.state(on, title == null ? "" : title)); }
         @JavascriptInterface public void next() { runOnUiThread(() -> play()); }
         @JavascriptInterface public void wide(boolean on) { runOnUiThread(() -> { if (on) MainActivity.this.wide(); else small(); }); }
@@ -172,6 +207,15 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/channel/" + channel + "?sub_confirmation=1"))); }
                 catch (android.content.ActivityNotFoundException e) { Toast.makeText(MainActivity.this, "유튜브를 열 수 없습니다", Toast.LENGTH_LONG).show(); }
+            });
+        }
+        @JavascriptInterface public String exits() { try { return MainActivity.this.exits(); } catch (RuntimeException e) { return e.toString(); } }
+        /** 배터리 절약이 재생을 끄지 않게 허락받는다. 이미 풀려 있으면 true */
+        @JavascriptInterface public boolean unlimited() { return getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
+        @JavascriptInterface public void askUnlimited() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                catch (android.content.ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
             });
         }
         @JavascriptInterface public void upgrade() { runOnUiThread(() -> MainActivity.this.upgrade()); }
@@ -202,7 +246,7 @@ public class MainActivity extends Activity {
 
     /** 고른 화질과 화면 상태를 앞에 붙인 player.js */
     private String script() {
-        return "window.__rpQuality='" + getPreferences(MODE_PRIVATE).getString("q", "auto") + "';window.__rpWide=" + wide + ";window.__rpUpgrade=" + newer + ";" + script;
+        return "window.__rpQuality='" + getPreferences(MODE_PRIVATE).getString("q", "auto") + "';window.__rpWide=" + wide + ";window.__rpUpgrade=" + newer + ";window.__rpBack=" + back + ";" + script;
     }
 
     @Override protected void onDestroy() {
@@ -214,6 +258,19 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() { if (wide) small(); else super.onBackPressed(); }
 
     private class Client extends WebViewClient {
+        /** 영상을 그리는 쪽만 꺼졌을 때 앱까지 꺼지지 않게, 화면을 새로 만들어 보던 곳부터 잇는다. */
+        @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            if (v != web || isDestroyed()) return true;
+            getPreferences(MODE_PRIVATE).edit().putString("gone", when(System.currentTimeMillis()) + (d.didCrash() ? " 오류" : " 메모리")).apply();
+            String url = v.getUrl();
+            root.removeView(v);
+            v.destroy();
+            makeWeb();
+            root.addView(web, 0);
+            back = true;
+            if (url != null && url.contains("/watch?v=")) web.loadUrl(url); else play();
+            return true;
+        }
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
             Uri u = q.getUrl();
             if (Picker.isAd(u.getHost(), u.getPath()))
