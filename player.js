@@ -591,7 +591,8 @@
   function tick() {
     var p = document.getElementById('movie_player');
     var v = p && p.querySelector('video');
-    if (!v) return;
+    if (app) cover();
+    if (!v) { if (app) document.documentElement.classList.remove('rp'); return; }
     style();
     document.documentElement.classList.add('rp');
     for (var e = p; e && e !== document.body; e = e.parentElement) {
@@ -631,5 +632,16 @@
       }
     }
   }
+  // 영상이 준비되기 전에 밑에 깔린 유튜브 화면이 비치지 않게, 페이지가 열리는 순간부터 가리고 도는 표시만 둔다.
+  function cover() {
+    if (document.getElementById('rp-cover') || !document.documentElement) return;
+    var s = document.createElement('style');
+    s.id = 'rp-cover';
+    s.textContent = 'html{background:#000!important}html body{visibility:hidden!important}html.rp #movie_player{visibility:visible!important}' +
+      'html:not(.rp)::after{content:"";position:fixed;left:50%;top:calc(50% - 34px);width:36px;height:36px;margin:-18px;box-sizing:border-box;border:3px solid #444;border-top-color:#fff;border-radius:50%;animation:rp-spin .8s linear infinite}' +
+      '@keyframes rp-spin{to{transform:rotate(360deg)}}';
+    document.documentElement.appendChild(s);
+  }
+  if (app) cover();
   setInterval(tick, 300);
 })();
