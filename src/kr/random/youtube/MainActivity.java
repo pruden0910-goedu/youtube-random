@@ -166,6 +166,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void post(String url, String body) { if (url.startsWith("https://music.youtube.com/youtubei/")) MainActivity.this.post(url, body); }
         /** 음악을 듣는 시간이 앞에 튼 영상의 우선순위를 바꾸지 않게 한다. */
         @JavascriptInterface public void music() { getPreferences(MODE_PRIVATE).edit().putString("last", "").apply(); }
+        /** 로그인된 유튜브 앱이나 브라우저에서 그 채널의 구독 화면을 연다. */
+        @JavascriptInterface public void subscribe(String channel) {
+            if (!channel.matches("UC[A-Za-z0-9_-]{22}")) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/channel/" + channel + "?sub_confirmation=1"))); }
+                catch (android.content.ActivityNotFoundException e) { Toast.makeText(MainActivity.this, "유튜브를 열 수 없습니다", Toast.LENGTH_LONG).show(); }
+            });
+        }
         @JavascriptInterface public void upgrade() { runOnUiThread(() -> MainActivity.this.upgrade()); }
     }
 

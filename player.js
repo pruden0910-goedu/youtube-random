@@ -65,7 +65,9 @@
       '#rp-menu.rp-set{top:56px;right:8px;bottom:auto}#rp-menu.rp-set div{padding:9px 20px}#rp-menu p{margin:0;padding:10px 20px 6px;color:#aaa;font-size:12px}.rp-wide #rp-menu.rp-set,.rp-wide #rp-set{right:32px}' +
       '#rp-flash{position:absolute;top:calc(50% - 34px);transform:translate(-50%,-50%);min-width:72px;height:72px;box-sizing:border-box;border-radius:36px;background:rgba(0,0,0,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;animation:rp-pop .55s ease-out forwards}.rp-wide #rp-flash{top:50%}#rp-flash svg{width:34px;height:34px;fill:#fff;display:block}#rp-flash span{font-size:13px}' +
       '@keyframes rp-pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}60%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.25)}}' +
-      '#rp-name{position:absolute;left:0;right:0;bottom:68px;padding:6px 16px;box-sizing:border-box;line-height:1.35;font-size:15px;pointer-events:none;text-shadow:0 0 4px #000,0 1px 2px #000;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#rp-name:empty{display:none}.rp-wide #rp-name{padding:6px 40px;-webkit-line-clamp:1}.rp-wide .rp-away #rp-name{display:none}' +
+      '#rp-info{position:absolute;left:0;right:0;bottom:68px;padding:0 16px;box-sizing:border-box;pointer-events:none;text-shadow:0 0 4px #000,0 1px 2px #000}.rp-wide #rp-info{padding:0 40px}.rp-wide .rp-away #rp-info{display:none}' +
+      '#rp-owner{display:flex;align-items:center;gap:10px;padding:2px 0 8px}#rp-owner:empty{display:none}#rp-owner span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35}#rp-face{flex:none;width:32px;height:32px;border-radius:50%;overflow:hidden;background:#0f766e;display:flex;align-items:center;justify-content:center;text-shadow:none}#rp-face img{width:100%;height:100%;object-fit:cover;display:block}#rp-sub{flex:none;pointer-events:auto;padding:10px 16px;border-radius:18px;background:#fff;color:#000;text-shadow:none}' +
+      '#rp-name{padding:6px 0;line-height:1.35;font-size:15px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#rp-name:empty{display:none}.rp-wide #rp-name{-webkit-line-clamp:1}' +
       'html.rp #movie_player,#rp-ui{transition:opacity .18s ease-out}html.rp-turn #movie_player,html.rp-turn #rp-ui{opacity:0!important;transition:none!important}' +
       '#rp-fast{position:absolute;top:60px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:20px;background:rgba(0,0,0,.6);pointer-events:none}' +
       '.rp-wide #rp-cc{right:84px}.rp-wide .rp-away #rp-set,.rp-wide .rp-away #rp-cc,.rp-wide .rp-away #rp-fit{display:none}#rp-menu.rp-left{left:32px;right:auto;top:56px;bottom:auto}' +
@@ -115,7 +117,7 @@
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], speed = 1;
   try { var kept = +localStorage.getItem('rp-speed'); if (SPEEDS.indexOf(kept) >= 0) speed = kept; } catch (e) {}
   // 두 번 눌러 건너뛰는 간격(초)
-  var BUILD = '12월 28일 2시 30분';
+  var BUILD = '12월 28일 2시 45분';
   var STEPS = [5, 10, 15, 30, 60], step = 10;
   try { var s0 = +localStorage.getItem('rp-step'); if (STEPS.indexOf(s0) >= 0) step = s0; } catch (e) {}
   var hold = false, named = true;
@@ -192,7 +194,7 @@
     if (ui.menu) return closeMenu();
     ui.menu = add(ui.box, 'div', 'rp-menu');
     ui.menu.className = 'rp-set';
-    add(ui.menu, 'div', '', '영상 제목 보기', function () { named = !named; try { localStorage.setItem('rp-name', named ? '1' : '0'); } catch (e) {} closeMenu(); }).textContent = (named ? '✓ ' : '') + '영상 제목 보기';
+    add(ui.menu, 'div', '', '제목과 채널 보기', function () { named = !named; try { localStorage.setItem('rp-name', named ? '1' : '0'); } catch (e) {} closeMenu(); }).textContent = (named ? '✓ ' : '') + '제목과 채널 보기';
     add(ui.menu, 'p').textContent = '두 번 눌러 건너뛰는 간격';
     STEPS.forEach(function (n) {
       add(ui.menu, 'div', '', n + '초', function () { step = n; try { localStorage.setItem('rp-step', n); } catch (e) {} closeMenu(); }).textContent = (n === step ? '✓ ' : '') + n + '초';
@@ -454,7 +456,7 @@
     draw(ui.next, NEXT);
     ui.fit = add(box, 'div', 'rp-fit', '화면 맞춤', fitMenu);
     gestures(box);
-    ui.name = add(box, 'div', 'rp-name');
+    ui.info = add(box, 'div', 'rp-info'); ui.name = add(ui.info, 'div', 'rp-name'); ui.owner = add(ui.info, 'div', 'rp-owner');
     ui.set = add(box, 'div', 'rp-set', '설정', setMenu); draw(ui.set, GEAR);
     ui.cc = add(box, 'div', 'rp-cc', '자막', ccFlip);
     if (app.post) {
@@ -481,6 +483,7 @@
     ui.seek.style.visibility = isFinite(v.duration) ? '' : 'hidden';
     var n = named ? title(player()) : '';
     if (ui.name.textContent !== n) ui.name.textContent = n;
+    drawOwner(named ? owner(player()) : null);
     ui.s.textContent = speed + '배';
     ui.cc.textContent = ccOn(player()) ? '자막 켬' : '자막 끔';
     if (ui.back) { ui.back.classList.toggle('rp-now', !music()); ui.tab.classList.toggle('rp-now', music()); }
@@ -590,7 +593,7 @@
   function captions(p, v) {
     var c = p.querySelector('.ytp-caption-window-container');
     if (!c || !v.videoWidth) return;
-    var z = size(p, v), W = z.W, H = z.H, w = Math.min(W, z.w), h = Math.min(H, z.h), top = (H - h) / 2, name = ui && ui.name.offsetHeight || 0, room = top - (app ? wide ? 0 : name : 110), below = room >= 84;
+    var z = size(p, v), W = z.W, H = z.H, w = Math.min(W, z.w), h = Math.min(H, z.h), top = (H - h) / 2, name = ui && ui.info.offsetHeight || 0, room = top - (app ? wide ? 0 : name : 110), below = room >= 84;
     // 버튼 줄과 제목에 가리지 않을 만큼 올린다.
     var lift = below || !ui ? 0 : Math.max(0, (wide ? ui.box.classList.contains('rp-away') ? 0 : 68 + name : name) - top);
     function set(n, x) { c.style.setProperty(n, Math.round(x) + 'px', 'important'); }
@@ -613,6 +616,49 @@
       fetch('/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id)).then(function (x) { return x.json(); }).then(function (o) { names[id] = o.title || ''; }).catch(function () {});
     }
     return names[id];
+  }
+  // 채널 이름과 아이콘. 페이지에 없는 것만 유튜브에 한 번 물어본다.
+  var owners = {};
+  function owner(p) {
+    var id = current(), o = owners[id];
+    if (!id || (o && o.done)) return o;
+    if (!o) o = owners[id] = { n: '', c: '', i: '', done: false, at: Date.now() };
+    var d = null, r = null, img = document.querySelector('ytm-slim-owner-renderer img, .slim-owner-profile-icon img');
+    try { r = p.getPlayerResponse && p.getPlayerResponse(); } catch (e) {}
+    [r, first].forEach(function (x) { x = x && x.videoDetails; if (!d && x && x.videoId === id) d = x; });
+    if (d) { o.n = o.n || d.author || ''; o.c = o.c || d.channelId || ''; }
+    if (!o.i && img && /^https:/.test(img.src)) o.i = img.src;
+    if (o.n && o.c && o.i) o.done = true;
+    else if (Date.now() - o.at > 2000) {
+      o.done = true;
+      ask('next?prettyPrint=false', { videoId: id }).then(function (x) {
+        var found = false;
+        each(x, function (y) {
+          var v = y.videoOwnerRenderer;
+          if (!v || found) return;
+          found = true;
+          var t = (v.thumbnail && v.thumbnail.thumbnails) || [], b = v.navigationEndpoint && v.navigationEndpoint.browseEndpoint;
+          o.n = o.n || said(v.title); o.c = o.c || (b && b.browseId) || ''; o.i = o.i || (t.length ? t[t.length - 1].url : '');
+        });
+      }).catch(function () {});
+    }
+    return o;
+  }
+  function drawOwner(o) {
+    var key = o && o.n ? [o.n, o.c, o.i].join('|') : '';
+    if (ui.owner.__k === key) return;
+    ui.owner.__k = key;
+    ui.owner.textContent = '';
+    if (!key) return;
+    var face = add(ui.owner, 'div', 'rp-face'), letter = Array.from(o.n)[0];
+    face.textContent = letter;
+    if (o.i) {
+      var g = document.createElement('img');
+      g.alt = ''; g.onload = function () { face.textContent = ''; face.appendChild(g); }; g.src = o.i;
+    }
+    add(ui.owner, 'span').textContent = o.n;
+    // 이 앱에는 유튜브 로그인이 없어서, 로그인된 유튜브의 구독 화면을 연다.
+    if (app.subscribe && /^UC[\w-]{22}$/.test(o.c)) add(ui.owner, 'div', 'rp-sub', '구독', function () { app.subscribe(o.c); }).textContent = '구독';
   }
   var told = '';
   function report(p, v) {
