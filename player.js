@@ -60,7 +60,7 @@
       '#rp-menu{position:absolute;right:56px;bottom:52px;background:#222;border-radius:8px;padding:4px 0;max-height:calc(100vh - 64px);overflow:auto;touch-action:pan-y}' +
       '#rp-menu div{padding:12px 20px;white-space:nowrap}' +
       '#rp-menu.rp-left div{padding:9px 20px}' +
-      '#rp-tab,#rp-cc,#rp-fit{position:absolute;top:8px;padding:12px 16px;border-radius:22px;background:#222}#rp-tab{left:8px}#rp-cc{right:60px}#rp-fit{left:32px;display:none}.rp-wide #rp-fit{display:block}' +
+      '#rp-tab,#rp-back,#rp-cc,#rp-fit{position:absolute;top:8px;padding:12px 16px;border-radius:22px;background:#222}#rp-tab{left:8px}#rp-back{left:74px}#rp-cc{right:60px}#rp-fit{left:32px;display:none}.rp-wide #rp-fit{display:block}' +
       '#rp-set{position:absolute;top:8px;right:8px;width:44px;height:38px;border-radius:22px;background:#222;display:flex;align-items:center;justify-content:center}#rp-set svg{width:22px;height:22px;fill:#fff}' +
       '#rp-menu.rp-set{top:56px;right:8px;bottom:auto}#rp-menu.rp-set div{padding:9px 20px}#rp-menu p{margin:0;padding:10px 20px 6px;color:#aaa;font-size:12px}.rp-wide #rp-menu.rp-set,.rp-wide #rp-set{right:32px}' +
       '#rp-flash{position:absolute;top:calc(50% - 34px);transform:translate(-50%,-50%);min-width:72px;height:72px;box-sizing:border-box;border-radius:36px;background:rgba(0,0,0,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:none;animation:rp-pop .55s ease-out forwards}.rp-wide #rp-flash{top:50%}#rp-flash svg{width:34px;height:34px;fill:#fff;display:block}#rp-flash span{font-size:13px}' +
@@ -234,6 +234,7 @@
     return true;
   }
   function closeList() { if (ui.list) { ui.list.remove(); ui.list = null; results = null; note = ''; } }
+  function toRandom() { music(false); closeList(); ui.back.style.opacity = .35; app.next(); }
   function openList() {
     ui.list = add(ui.box, 'div', 'rp-list');
     var line = add(ui.list, 'form'), input = add(line, 'input');
@@ -253,7 +254,7 @@
     ui.songs.scrollTop = 0;
     if (!results && !note && music()) {
       var back = add(ui.songs, 'div'); back.className = 'rp-line';
-      add(back, 'div', '', '랜덤 영상으로 돌아가기', function () { music(false); closeList(); app.next(); }).textContent = '랜덤 영상으로 돌아가기';
+      add(back, 'div', '', '랜덤 영상으로 돌아가기', toRandom).textContent = '랜덤 영상으로 돌아가기';
     }
     var say = note || (results ? '검색 결과' : songs.length ? '내 목록 ' + songs.length + '곡' : '음악을 검색해서 목록에 넣으세요');
     add(ui.songs, 'p').textContent = say;
@@ -434,6 +435,9 @@
     if (app.post) {
       ui.tab = add(box, 'div', 'rp-tab', '음악 모드', openList);
       ui.tab.textContent = '음악';
+      // 음악 모드일 때만 보이는, 랜덤 영상으로 돌아가는 버튼
+      ui.back = add(box, 'div', 'rp-back', '랜덤 영상으로 돌아가기', toRandom);
+      ui.back.textContent = '랜덤으로';
       // 입력한 글자를 유튜브가 단축키로 받지 않게 한다.
       ['keydown', 'keyup', 'keypress'].forEach(function (n) { box.addEventListener(n, function (e) { e.stopPropagation(); }); });
     }
@@ -453,6 +457,7 @@
     ui.seek.style.visibility = isFinite(v.duration) ? '' : 'hidden';
     ui.s.textContent = speed + '배';
     ui.cc.textContent = ccOn(player()) ? '자막 켬' : '자막 끔';
+    if (ui.back) ui.back.style.display = music() && !wide ? '' : 'none';
     ui.fit.textContent = FITS.filter(function (f) { return f[0] === fit; })[0][1];
     ui.cc.style.opacity = ccOn(player()) ? 1 : .6;
     ui.q.textContent = ((want === 'auto' ? '자동 ' : '') + now()).trim();
