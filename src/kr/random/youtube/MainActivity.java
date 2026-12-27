@@ -370,7 +370,8 @@ public class MainActivity extends Activity {
     private double[] weights() {
         double[] w = new double[Picker.TOPICS.length];
         for (int i = 0; i < w.length; i++)
-            w[i] = Double.parseDouble(getPreferences(MODE_PRIVATE).getString("w" + i, Picker.TOPICS[i][1]));
+            // 음악은 음악 모드에서만 듣는다. 저장된 번호가 밀리지 않게 주제는 남겨 두고 뽑지만 않는다.
+            w[i] = Picker.TOPICS[i][0].equals("노래") ? 0 : Double.parseDouble(getPreferences(MODE_PRIVATE).getString("w" + i, Picker.TOPICS[i][1]));
         return w;
     }
 
