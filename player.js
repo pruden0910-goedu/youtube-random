@@ -117,7 +117,7 @@
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], speed = 1;
   try { var kept = +localStorage.getItem('rp-speed'); if (SPEEDS.indexOf(kept) >= 0) speed = kept; } catch (e) {}
   // 두 번 눌러 건너뛰는 간격(초)
-  var BUILD = '12월 28일 3시 40분';
+  var BUILD = '12월 29일 1시 40분';
   var STEPS = [5, 10, 15, 30, 60], step = 10;
   try { var s0 = +localStorage.getItem('rp-step'); if (STEPS.indexOf(s0) >= 0) step = s0; } catch (e) {}
   var hold = false, named = true;
@@ -151,7 +151,7 @@
   function toggle() {
     var p = player(), v = video();
     if (!v) return;
-    if (v.paused) { if (p.playVideo) p.playVideo(); else v.play(); } else { if (p.pauseVideo) p.pauseVideo(); else v.pause(); }
+    if (v.paused) { loud(p, v); if (p.playVideo) p.playVideo(); else v.play(); } else { if (p.pauseVideo) p.pauseVideo(); else v.pause(); }
   }
   function now() {
     var p = player(), v = video(), q = p && p.getPlaybackQuality && p.getPlaybackQuality();
@@ -200,11 +200,14 @@
       add(ui.menu, 'div', '', n + '초', function () { step = n; try { localStorage.setItem('rp-step', n); } catch (e) {} closeMenu(); }).textContent = (n === step ? '✓ ' : '') + n + '초';
     });
     if (app.unlimited && !app.unlimited()) add(ui.menu, 'div', '', '배터리 제한 풀기', function () { closeMenu(); app.askUnlimited(); }).textContent = '배터리 제한 풀기';
+    add(ui.menu, 'div', '', '소리 되살리기', function () { closeMenu(); again('직접'); }).textContent = '소리 되살리기';
     if (app.exits) add(ui.menu, 'div', '', '꺼진 이유 보기', function () {
       closeMenu();
       ui.menu = add(ui.box, 'div', 'rp-menu'); ui.menu.className = 'rp-set';
       var t = add(ui.menu, 'p'); t.style.cssText = 'color:#fff;white-space:pre-wrap;line-height:1.5;padding:12px 16px;max-width:300px;overflow-wrap:anywhere';
-      t.textContent = app.exits() || '기록이 없습니다';
+      var why = '';
+      try { why = localStorage.getItem('rp-why') || ''; } catch (e) {}
+      t.textContent = [app.exits(), why && '다시 연 기록 ' + why].filter(Boolean).join('\n') || '기록이 없습니다';
     }).textContent = '꺼진 이유 보기';
     add(ui.menu, 'p').textContent = '화면 버전 ' + BUILD;
   }
@@ -677,7 +680,9 @@
   }
   // 보던 자리를 적어 두고, 화면이 꺼졌다 되살아나면 거기서 잇는다.
   var saved = null, savedAt = 0;
-  if (window.__rpBack) try {
+  var reopened = false;
+  try { reopened = sessionStorage.getItem('rp-again') === '1'; sessionStorage.removeItem('rp-again'); } catch (e) {}
+  if (window.__rpBack || reopened) try {
     saved = parse(localStorage.getItem('rp-at'));
     if (saved && saved.id === current()) { if (saved.m) music(true); } else saved = null;
   } catch (e) {}
@@ -686,6 +691,56 @@
     if (Date.now() - savedAt < 5000) return;
     savedAt = Date.now();
     try { localStorage.setItem('rp-at', JSON.stringify({ id: current(), t: Math.floor(v.currentTime), m: music() })); } catch (e) {}
+  }
+  // 이 앱에는 음소거 버튼이 없다. 유튜브가 소리를 끄거나 줄여 두면 늘 되돌린다.
+  function loud(p, v) {
+    try {
+      if (p.isMuted && p.isMuted() && p.unMute) p.unMute();
+      if (p.getVolume && p.getVolume() < 100 && p.setVolume) p.setVolume(100);
+    } catch (e) {}
+    if (v.muted) v.muted = false;
+    if (v.volume < 1) v.volume = 1;
+  }
+  // 영상 페이지를 다시 열어 보던 자리부터 잇는다. 인터넷이 될 때만 한다.
+  var opening = false;
+  function again(why) {
+    var v = video(), id = current();
+    if (opening || !v || !id) return;
+    opening = true;
+    fetch('/generate_204', { cache: 'no-store' }).then(function () {
+      if (current() !== id) { opening = false; return; }
+      try {
+        localStorage.setItem('rp-at', JSON.stringify({ id: id, t: Math.floor(v.currentTime), m: music() }));
+        localStorage.setItem('rp-why', new Date().toLocaleString('ko-KR') + ' ' + why);
+        sessionStorage.setItem('rp-again', '1');
+      } catch (e) {}
+      location.reload();
+    }).catch(function () { opening = false; });
+  }
+  // 재생 중인데 영상이 15초 멈춰 있거나, 영상은 흐르는데 소리 자료가 10초 동안 안 풀리면 다시 연다.
+  // 같은 영상에서는 10분에 세 번까지만 한다.
+  var lastT = -1, movedAt = 0, lastA = -1, heardAt = 0, heard = false, watched = null;
+  function watch(v) {
+    var t = Date.now(), a = v.webkitAudioDecodedByteCount;
+    if (watched !== v || v.paused || v.ended || !movedAt || t - (watch.at || 0) > 3000) {
+      watched = v; movedAt = heardAt = t; lastT = v.currentTime; lastA = a; watch.at = t;
+      if (v.paused || v.ended) return;
+    }
+    watch.at = t;
+    if (v.currentTime !== lastT) { lastT = v.currentTime; movedAt = t; } else heardAt = t;
+    if (a !== lastA) { if (a > 0) heard = true; lastA = a; heardAt = t; }
+    // 끝부분은 소리를 미리 다 풀어 두므로 세지 않는다.
+    if (!isFinite(v.duration) || v.duration - v.currentTime < 20) heardAt = t;
+    var why = t - movedAt > 15000 ? '영상 멈춤' : heard && t - heardAt > 10000 ? '소리 끊김' : '';
+    if (!why) return;
+    movedAt = heardAt = t;
+    var log = [];
+    try { log = parse(sessionStorage.getItem('rp-tries')) || []; } catch (e) {}
+    log = log.filter(function (x) { return x[0] === current() && t - x[1] < 600000; });
+    if (log.length >= 3) return;
+    log.push([current(), t]);
+    try { sessionStorage.setItem('rp-tries', JSON.stringify(log)); } catch (e) {}
+    again(why);
   }
   var started = false, asked = 0, ended = 0;
   function tick() {
@@ -713,13 +768,14 @@
       if (isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration;
       return;
     }
-    if (v.__ad) { v.__ad = false; v.muted = false; }
+    v.__ad = false;
+    if (app) loud(p, v);
     if (app) { pace(p, v); ccApply(p); }
     if (app) skipMusic();
     report(p, v);
     // 노래가 끝나면 다음 노래로 넘어간다.
     if (v.ended && started && Date.now() - ended > 5000 && music()) { ended = Date.now(); skip(); }
-    if (started && app) keepPlace(p, v);
+    if (started && app) { keepPlace(p, v); watch(v); }
     if (started && !applied) setQuality(p);
     if (!started) {
       if (p.unMute) p.unMute();
