@@ -16,6 +16,8 @@ public class MainActivity extends Activity {
     g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener(){ public void onCheckedChanged(RadioGroup x,int id){ sp.edit().putBoolean("share",id==2).apply(); }});
     CheckBox c=new CheckBox(this); c.setText("전송 버튼까지 자동으로 누르기"); c.setChecked(sp.getBoolean("send",true)); l.addView(c);
     c.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){ public void onCheckedChanged(CompoundButton x,boolean v){ sp.edit().putBoolean("send",v).apply(); }});
+    CheckBox bk=new CheckBox(this); bk.setText("보낸 뒤 보던 앱으로 돌아가기"); bk.setChecked(sp.getBoolean("back",true)); l.addView(bk);
+    bk.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){ public void onCheckedChanged(CompoundButton x,boolean v){ sp.edit().putBoolean("back",v).commit(); }});
     CheckBox f=new CheckBox(this); f.setText("떠 있는 '캡' 아이콘 표시 (내비게이션 바 버튼을 쓰면 꺼도 됩니다)"); f.setChecked(sp.getBoolean("float",true)); l.addView(f);
     f.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){ public void onCheckedChanged(CompoundButton x,boolean v){ sp.edit().putBoolean("float",v).commit(); if(CapService.self!=null) CapService.self.showBtn(); }});
     CheckBox ga=new CheckBox(this); ga.setText("캡처를 갤러리에도 저장 (Claude 캡처 앨범)"); ga.setChecked(sp.getBoolean("gallery",true)); l.addView(ga);
