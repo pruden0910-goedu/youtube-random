@@ -45,11 +45,10 @@ public class CapService extends AccessibilityService {
   String from="";
   /** 캡처한 순간 화면에 있던 앱 */
   void mark(){ from=lastPkg; try{ AccessibilityNodeInfo r=getRootInActiveWindow(); if(r!=null&&r.getPackageName()!=null){ String p=r.getPackageName().toString(); if(!p.equals("com.android.systemui")&&!p.equals(getPackageName())) from=p; } }catch(Exception e){} }
-  /** 입력창이 비워져 전송이 확인되면 보던 앱으로 돌아간다. */
-  void back(final int k,final int id,final String sent){ h.postDelayed(new Runnable(){ public void run(){ if(run!=id||!busy) return; if(root()==null){ end("Claude로 보냈습니다 (이미 다른 화면)"); return; }
-      AccessibilityNodeInfo s=sendBtn(near()); boolean gone=(s==null||!s.isEnabled())&&!rightLabel().equals(sent); if(!gone&&k<60){ back(k+1,id,sent); return; }
-      if(!gone){ end("전송이 확인되지 않아 Claude 화면에 머뭅니다"); return; }
-      say("전송 확인"); h.postDelayed(new Runnable(){ public void run(){ if(run!=id||!busy) return; if(root()!=null) home(); end("Claude로 보냈습니다"); }},120); }},50); }
+  /** 누른 전송 버튼이 사라지거나 바뀌면 바로, 표시가 그대로여도 0.7초 뒤에는 보던 앱으로 돌아간다. */
+  void back(final int k,final int id,final AccessibilityNodeInfo b,final String sent){ h.postDelayed(new Runnable(){ public void run(){ if(run!=id||!busy) return; if(root()==null){ end("Claude로 보냈습니다 (이미 다른 화면)"); return; }
+      boolean gone=!b.refresh()||!b.isVisibleToUser()||!b.isEnabled()||!label(b).equals(sent); if(!gone&&k<13){ back(k+1,id,b,sent); return; }
+      say(gone?"전송 확인":"전송 버튼 표시가 그대로라 시간으로 넘어감 ["+label(b)+"]"); h.postDelayed(new Runnable(){ public void run(){ if(run!=id||!busy) return; if(root()!=null) home(); end("Claude로 보냈습니다"); }},120); }},50); }
   void home(){ Intent i=getPackageManager().getLaunchIntentForPackage(from); if(i!=null){ i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_NO_ANIMATION); try{ startActivity(i); say("보던 앱으로: "+from); return; }catch(Exception e){ say("앱 열기 실패: "+e); } }
     performGlobalAction(GLOBAL_ACTION_HOME); say("홈으로 ("+from+")"); }
   void go(){ if(busy&&SystemClock.uptimeMillis()-t0<1500) return; mark(); busy=true; ed=null; log=new StringBuilder(); t0=SystemClock.uptimeMillis(); final int id=++run; btn.setVisibility(View.GONE);
@@ -111,7 +110,7 @@ public class CapService extends AccessibilityService {
   AccessibilityNodeInfo menuPaste(){ for(AccessibilityNodeInfo n:nodes()) if(n.getText()!=null){ String t=n.getText().toString().trim(); if(t.equals("붙여넣기")||t.equalsIgnoreCase("Paste")){ AccessibilityNodeInfo b=n; int up=0; while(b!=null&&!b.isClickable()&&up++<3) b=b.getParent(); if(b!=null&&b.isClickable()) return b; } } return null; }
   void send(final int k,final int id,final boolean retried){ h.postDelayed(new Runnable(){ public void run(){ if(run!=id||!busy) return; AccessibilityNodeInfo b=sendBtn(near()); if(b==null&&k>0&&k%40==0) b=sendBtn(nodes()); if(b==null){ b=rightBtn(); if(b!=null&&k<60&&rightLabel().equals(before)) b=null; if(b!=null) say("이름으로 못 찾아 오른쪽 끝 버튼 사용: ["+label(b)+"]"); }
       if(b!=null&&b.isEnabled()){ if(!getSharedPreferences("p",0).getBoolean("send",true)){ end("붙였습니다. 전송은 직접 누르세요"); return; }
-        String sl=rightLabel(); boolean ok=b.performAction(AccessibilityNodeInfo.ACTION_CLICK); if(ok&&on("back",true)&&from.length()>0&&!from.equals(PKG)){ say("전송 누름"); back(0,id,sl); return; } end(ok?"Claude로 보냈습니다":"전송 버튼이 눌리지 않았습니다"); return; }
+        String sl=label(b); boolean ok=b.performAction(AccessibilityNodeInfo.ACTION_CLICK); if(ok&&on("back",true)&&from.length()>0&&!from.equals(PKG)){ say("전송 누름"); back(0,id,b,sl); return; } end(ok?"Claude로 보냈습니다":"전송 버튼이 눌리지 않았습니다"); return; }
       if(k==120&&!retried&&b==null){ AccessibilityNodeInfo e=edit(); if(e!=null) e.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK); say("길게 눌러 붙여넣기 메뉴 찾기");
         h.postDelayed(new Runnable(){ public void run(){ if(run!=id||!busy) return; AccessibilityNodeInfo m=menuPaste(); say("메뉴 "+(m==null?"없음":"누름")); if(m!=null) m.performAction(AccessibilityNodeInfo.ACTION_CLICK); send(1,id,true); }},700); return; }
       if(k>450){ dump(); end("전송 버튼을 찾지 못했습니다. 앱에서 기록을 복사해 Claude에게 주세요"); return; } send(k+1,id,retried); }},k==0?0:25); }
