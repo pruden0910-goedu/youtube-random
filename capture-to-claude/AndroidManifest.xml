@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.moon.capsend" android:versionCode="10" android:versionName="1.9">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30"/>
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <queries><package android:name="com.anthropic.claude"/></queries>
+  <application android:label="@string/app" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.Light" android:allowBackup="false">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <service android:name=".CapService" android:exported="true" android:label="@string/app" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/svc"/>
+    </service>
+    <receiver android:name=".Updater" android:exported="false"/>
+    <provider android:name=".ShotProvider" android:authorities="kr.moon.capsend.shot" android:exported="false" android:grantUriPermissions="true"/>
+  </application>
+</manifest>
